@@ -55,7 +55,7 @@
   .icon-btn { width: 42px; height: 42px; border-radius: 12px; border: 0; background: var(--card);
     box-shadow: var(--shadow); display: grid; place-items: center; font-size: 22px; line-height: 1; }
   #addForm { display: flex; gap: 8px; max-width: 640px; margin: 12px auto 0; }
-  #addInput { flex: 1; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line);
+  #addInput { flex: 1; min-width: 0; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line);
     background: var(--card); outline: none; box-shadow: var(--shadow); }
   #addInput:focus { border-color: var(--accent); }
   #micBtn { width: 52px; flex: none; border: 1px solid var(--line); border-radius: 14px; background: var(--card);
@@ -63,7 +63,7 @@
   #micBtn.listening { background: var(--danger); color: #fff; border-color: var(--danger);
     animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,.5); } 50% { box-shadow: 0 0 0 8px rgba(220,38,38,0); } }
-  #addBtn { width: 52px; border: 0; border-radius: 14px; background: var(--accent); color: #fff;
+  #addBtn { width: 52px; flex: none; border: 0; border-radius: 14px; background: var(--accent); color: #fff;
     font-size: 28px; line-height: 1; }
   .offline { max-width: 640px; margin: 8px auto 0; font-size: 13px; color: var(--muted); text-align: center; }
 
