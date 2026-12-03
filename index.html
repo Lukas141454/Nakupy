@@ -58,6 +58,11 @@
   #addInput { flex: 1; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line);
     background: var(--card); outline: none; box-shadow: var(--shadow); }
   #addInput:focus { border-color: var(--accent); }
+  #micBtn { width: 52px; flex: none; border: 1px solid var(--line); border-radius: 14px; background: var(--card);
+    color: var(--accent); display: grid; place-items: center; box-shadow: var(--shadow); }
+  #micBtn.listening { background: var(--danger); color: #fff; border-color: var(--danger);
+    animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,.5); } 50% { box-shadow: 0 0 0 8px rgba(220,38,38,0); } }
   #addBtn { width: 52px; border: 0; border-radius: 14px; background: var(--accent); color: #fff;
     font-size: 28px; line-height: 1; }
   .offline { max-width: 640px; margin: 8px auto 0; font-size: 13px; color: var(--muted); text-align: center; }
@@ -157,6 +162,9 @@
     </div>
     <form id="addForm" autocomplete="off">
       <input id="addInput" placeholder="Přidat položku…" enterkeyhint="done">
+      <button id="micBtn" type="button" aria-label="Namluvit položku" class="hidden">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+      </button>
       <button id="addBtn" type="submit" aria-label="Přidat">+</button>
     </form>
     <div class="offline hidden" id="offline">Jsi offline – změny se odešlou, až budeš zase online.</div>
@@ -392,6 +400,47 @@ function render() {
 /* ---------- Akce ---------- */
 const itemsCol = () => collection(db, "lists", listId, "items");
 const norm = s => s.trim().toLocaleLowerCase("cs");
+
+/* ---------- Namluvení položky ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) {
+  show($("micBtn"));
+  let rec = null;
+  $("micBtn").onclick = () => {
+    if (rec) { rec.stop(); return; }           // druhé klepnutí = konec
+    rec = new SR();
+    rec.lang = "cs-CZ";
+    rec.interimResults = true;                 // text se píše průběžně
+    rec.maxAlternatives = 1;
+    const before = $("addInput").value.trim();
+    let finalText = "";
+    $("micBtn").classList.add("listening");
+    $("addInput").placeholder = "Mluv…";
+    rec.onresult = e => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalText += t; else interim += t;
+      }
+      $("addInput").value = [before, (finalText + interim).trim()].filter(Boolean).join(" ");
+    };
+    rec.onerror = e => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed")
+        toast("Povol appce mikrofon (zámek vedle adresy → Oprávnění).");
+      else if (e.error === "no-speech") toast("Nic jsem neslyšel, zkus to znovu.");
+      else if (e.error === "network") toast("Rozpoznávání řeči potřebuje internet.");
+    };
+    rec.onend = () => {
+      rec = null;
+      $("micBtn").classList.remove("listening");
+      $("addInput").placeholder = "Přidat položku…";
+      let t = $("addInput").value.trim();
+      if (t) $("addInput").value = t.charAt(0).toLocaleUpperCase("cs") + t.slice(1);
+      $("addInput").focus();                   // zkontroluj a potvrď +
+    };
+    try { rec.start(); } catch { rec = null; $("micBtn").classList.remove("listening"); }
+  };
+}
 
 $("addForm").onsubmit = async e => {
   e.preventDefault();
