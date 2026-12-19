@@ -77,6 +77,9 @@
   li.item .text { flex: 1; padding: 12px 0; word-break: break-word; }
   li.item .del { flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--muted);
     font-size: 22px; border-radius: 10px; opacity: .55; }
+  li.item .arch { flex: none; width: 40px; height: 44px; border: 0; background: none; color: var(--muted);
+    display: grid; place-items: center; border-radius: 10px; margin: 0 -6px 0 -4px; opacity: .7; }
+  li.item .arch:active { color: var(--accent); }
   li.item .pic { flex: none; width: 44px; height: 44px; border: 0; border-radius: 10px; padding: 0;
     background: none; color: var(--muted); display: grid; place-items: center; overflow: hidden; }
   li.item .pic img { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; display: block; }
@@ -95,8 +98,8 @@
     background: var(--bg); color: var(--muted); display: grid; place-items: center; overflow: hidden; }
   .arow .athumb img { width: 48px; height: 48px; object-fit: cover; display: block; }
   .arow .atext { flex: 1; word-break: break-word; }
-  .arow .aback { flex: none; border: 0; border-radius: 10px; background: var(--accent); color: #fff;
-    font-weight: 600; padding: 10px 12px; font-size: 15px; }
+  .arow .aback { flex: none; width: 48px; height: 44px; border: 0; border-radius: 12px; background: var(--accent);
+    color: #fff; display: grid; place-items: center; }
   .arow .adel { flex: none; width: 40px; height: 40px; border: 0; background: none; color: var(--muted);
     font-size: 20px; opacity: .6; }
   #itemSheet .ititle { font-weight: 600; padding: 4px 12px 10px; font-size: 18px; word-break: break-word; }
@@ -192,7 +195,10 @@
   <header>
     <div class="top">
       <h1>Nákup<span class="count" id="count"></span></h1>
-      <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
+      <div style="display:flex;gap:8px">
+        <button class="icon-btn" id="archiveTop" aria-label="Archiv" style="color:var(--accent)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg></button>
+        <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
+      </div>
     </div>
     <form id="addForm" autocomplete="off">
       <input id="addInput" placeholder="Přidat položku…" enterkeyhint="done">
@@ -220,7 +226,6 @@
   <div class="grab"></div>
   <div class="who" id="who"></div>
   <button id="inviteBtn">📨 Pozvat do seznamu (poslat odkaz)</button>
-  <button id="archiveBtn">📦 Archiv</button>
   <button id="notifBtn">🔔 Notifikace</button>
   <button id="clearDone2">🧹 Smazat odškrtnuté položky</button>
   <div class="who" style="padding-top:0">Odškrtnuté položky starší než 30 dní se mažou samy.</div>
@@ -253,17 +258,9 @@
   <p class="hint">Název kanálu je tajný – kdo by ho znal, viděl by vaše notifikace. Nikomu ho neposílej.</p>
   <button class="btn" id="notifClose" type="button" style="margin-top:8px">Hotovo</button>
 </div>
-<div id="itemSheet" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--card);border-radius:20px 20px 0 0;padding:10px 16px calc(env(safe-area-inset-bottom) + 16px);max-width:640px;margin:0 auto">
-  <div style="width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px"></div>
-  <div class="ititle" id="isTitle"></div>
-  <button id="isArchive" style="width:100%;text-align:left;padding:15px 12px;border:0;background:none;border-radius:12px;font-size:17px">📦 Koupeno – uložit do archivu<br><small style="color:var(--muted)">i s fotkou, později ho vrátíš jedním klepnutím</small></button>
-  <button id="isDelete" style="width:100%;text-align:left;padding:15px 12px;border:0;background:none;border-radius:12px;font-size:17px;color:var(--danger)">🗑 Smazat úplně</button>
-  <button id="isCancel" style="width:100%;text-align:left;padding:15px 12px;border:0;background:none;border-radius:12px;font-size:17px">Zrušit</button>
-</div>
-
 <section id="archive" class="hidden">
   <div class="ahead"><h1>📦 Archiv</h1><button class="icon-btn" id="archClose" aria-label="Zavřít">✕</button></div>
-  <div class="ahint">Věci, které kupujete jen občas. Klepni na „Do nákupu“ a položka se vrátí do seznamu i s fotkou.</div>
+  <div class="ahint">Věci, které kupujete jen občas. Šipkou položku vrátíš do nákupu i s fotkou.</div>
   <input class="field" id="archSearch" placeholder="Hledat v archivu…" autocomplete="off">
   <div id="archList"></div>
 </section>
@@ -285,7 +282,7 @@
 import { firebaseConfig } from "./config.js";
 
 // Při každé úpravě zvyš verzi (a stejné číslo dej do sw.js)
-const APP_VERSION = "1.10";
+const APP_VERSION = "1.11";
 const APP_DATE = "19. 12. 2026";
 for (const id of ["verFoot", "verMenu"])
   document.getElementById(id).textContent = `Nákupy · verze ${APP_VERSION} · ${APP_DATE}`;
@@ -429,10 +426,11 @@ const els = new Map();
 function makeEl(it) {
   const li = document.createElement("li");
   li.className = "item";
-  li.innerHTML = `<span class="check"></span><span class="text"></span><button class="pic empty" aria-label="Fotka"></button><button class="del" aria-label="Smazat">×</button>`;
-  li.onclick = e => { if (!e.target.closest(".del, .pic")) toggle(li.dataset.id); };
+  li.innerHTML = `<span class="check"></span><button class="arch" aria-label="Do archivu">${ARCH_ICON}</button><span class="text"></span><button class="pic empty" aria-label="Fotka"></button><button class="del" aria-label="Smazat">×</button>`;
+  li.onclick = e => { if (!e.target.closest(".del, .pic, .arch")) toggle(li.dataset.id); };
+  li.querySelector(".arch").onclick = () => archiveItem(li.dataset.id);
   li.querySelector(".pic").onclick = () => photoTap(li.dataset.id);
-  li.querySelector(".del").onclick = () => openItemSheet(li.dataset.id);
+  li.querySelector(".del").onclick = () => removeItem(li.dataset.id);
   li.dataset.id = it.id;
   return li;
 }
@@ -692,26 +690,15 @@ $("testNotif").onclick = async () => {
 };
 
 /* ---------- Archiv ---------- */
-let sheetFor = null;
-function openItemSheet(id) {
+const ARCH_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>`;
+const BACK_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>`;
+function archiveItem(id) {
   const it = items.find(i => i.id === id); if (!it) return;
-  sheetFor = id;
-  $("isTitle").textContent = it.text;
-  show($("sheetBg")); show($("itemSheet"));
-}
-function closeItemSheet() { sheetFor = null; show($("itemSheet"), false); show($("sheetBg"), false); }
-$("isCancel").onclick = closeItemSheet;
-$("isDelete").onclick = () => {
-  const id = sheetFor; closeItemSheet();
-  if (id) removeItem(id);
-};
-$("isArchive").onclick = () => {
-  const id = sheetFor; closeItemSheet();
-  const it = items.find(i => i.id === id); if (!it) return;
+  if (navigator.vibrate) navigator.vibrate(10);
   if (!it.done) queueBought(it.text);            // koupeno → druhému přijde notifikace
   updateDoc(doc(itemsCol(), id), { archived: true, archivedAt: Date.now(), done: false, doneAt: null });
-  toast(`„${it.text}“ uloženo do archivu 📦`);
-};
+  toast(`„${it.text}“ přesunuto do archivu 📦`);
+}
 
 function restoreItem(id) {
   const it = items.find(i => i.id === id); if (!it) return;
@@ -726,13 +713,13 @@ function renderArchive() {
   const box = $("archList");
   box.innerHTML = "";
   if (!arr.length) {
-    box.innerHTML = `<div class="empty"><div>📦</div>${q ? "Nic nenalezeno." : "Archiv je prázdný.<br>Položku sem uložíš přes × → Uložit do archivu."}</div>`;
+    box.innerHTML = `<div class="empty"><div>📦</div>${q ? "Nic nenalezeno." : "Archiv je prázdný.<br>Položku sem přesuneš ikonkou krabice vedle kolečka."}</div>`;
     return;
   }
   for (const it of arr) {
     const row = document.createElement("div");
     row.className = "arow";
-    row.innerHTML = `<button class="athumb"></button><span class="atext"></span><button class="aback">↩ Do nákupu</button><button class="adel" aria-label="Smazat">🗑</button>`;
+    row.innerHTML = `<button class="athumb"></button><span class="atext"></span><button class="aback" aria-label="Vrátit do nákupu">${BACK_ICON}</button><button class="adel" aria-label="Smazat">🗑</button>`;
     row.querySelector(".atext").textContent = it.text;
     const th = row.querySelector(".athumb");
     if (it.thumb) { th.innerHTML = "<img alt=''>"; th.querySelector("img").src = it.thumb; th.onclick = () => openViewer(it); }
@@ -759,7 +746,7 @@ function closeArchive(fromBack) {
   show($("archive"), false);
   if (!fromBack && history.state?.archive) history.back();
 }
-$("archiveBtn").onclick = openArchive;
+$("archiveTop").onclick = openArchive;
 $("archClose").onclick = () => closeArchive();
 $("archSearch").oninput = renderArchive;
 addEventListener("popstate", () => {
@@ -921,7 +908,7 @@ $("clearDone2").onclick = clearDone;
 const openSheet = () => { show($("sheetBg")); show($("sheet")); };
 const closeSheet = () => { show($("sheetBg"), false); show($("sheet"), false); };
 $("menuBtn").onclick = openSheet;
-$("sheetBg").onclick = () => { closeSheet(); closeNotif(); closeItemSheet(); };
+$("sheetBg").onclick = () => { closeSheet(); closeNotif(); };
 
 $("inviteBtn").onclick = async () => {
   closeSheet();
