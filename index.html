@@ -82,6 +82,24 @@
   li.item .pic img { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; display: block; }
   li.item .pic.empty { opacity: .45; }
   li.item.done .pic.empty { display: none; }
+  #archive { position: fixed; inset: 0; z-index: 35; background: var(--bg); overflow-y: auto;
+    padding: calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+  #archive .ahead { display: flex; align-items: center; justify-content: space-between; max-width: 640px; margin: 0 auto 6px; }
+  #archive h1 { margin: 0; font-size: 26px; }
+  #archive .ahint { max-width: 640px; margin: 0 auto 14px; color: var(--muted); font-size: 14px; }
+  #archive input { max-width: 640px; display: block; margin: 0 auto 12px; }
+  #archList { max-width: 640px; margin: 0 auto; }
+  .arow { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 14px;
+    padding: 6px 6px 6px 8px; margin-bottom: 8px; box-shadow: var(--shadow); min-height: 56px; }
+  .arow .athumb { flex: none; width: 48px; height: 48px; border-radius: 10px; border: 0; padding: 0;
+    background: var(--bg); color: var(--muted); display: grid; place-items: center; overflow: hidden; }
+  .arow .athumb img { width: 48px; height: 48px; object-fit: cover; display: block; }
+  .arow .atext { flex: 1; word-break: break-word; }
+  .arow .aback { flex: none; border: 0; border-radius: 10px; background: var(--accent); color: #fff;
+    font-weight: 600; padding: 10px 12px; font-size: 15px; }
+  .arow .adel { flex: none; width: 40px; height: 40px; border: 0; background: none; color: var(--muted);
+    font-size: 20px; opacity: .6; }
+  #itemSheet .ititle { font-weight: 600; padding: 4px 12px 10px; font-size: 18px; word-break: break-word; }
   #viewer { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.92); display: flex;
     flex-direction: column; padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 16px); }
   #viewer .vtitle { color: #fff; font-size: 18px; font-weight: 600; padding: 6px 8px 12px; }
@@ -200,6 +218,7 @@
   <div class="grab"></div>
   <div class="who" id="who"></div>
   <button id="inviteBtn">📨 Pozvat do seznamu (poslat odkaz)</button>
+  <button id="archiveBtn">📦 Archiv</button>
   <button id="notifBtn">🔔 Notifikace</button>
   <button id="clearDone2">🧹 Smazat odškrtnuté položky</button>
   <div class="who" style="padding-top:0">Odškrtnuté položky starší než 30 dní se mažou samy.</div>
@@ -231,6 +250,21 @@
   <p class="hint">Název kanálu je tajný – kdo by ho znal, viděl by vaše notifikace. Nikomu ho neposílej.</p>
   <button class="btn" id="notifClose" type="button" style="margin-top:8px">Hotovo</button>
 </div>
+<div id="itemSheet" class="hidden" style="position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--card);border-radius:20px 20px 0 0;padding:10px 16px calc(env(safe-area-inset-bottom) + 16px);max-width:640px;margin:0 auto">
+  <div style="width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px"></div>
+  <div class="ititle" id="isTitle"></div>
+  <button id="isArchive" style="width:100%;text-align:left;padding:15px 12px;border:0;background:none;border-radius:12px;font-size:17px">📦 Koupeno – uložit do archivu<br><small style="color:var(--muted)">i s fotkou, později ho vrátíš jedním klepnutím</small></button>
+  <button id="isDelete" style="width:100%;text-align:left;padding:15px 12px;border:0;background:none;border-radius:12px;font-size:17px;color:var(--danger)">🗑 Smazat úplně</button>
+  <button id="isCancel" style="width:100%;text-align:left;padding:15px 12px;border:0;background:none;border-radius:12px;font-size:17px">Zrušit</button>
+</div>
+
+<section id="archive" class="hidden">
+  <div class="ahead"><h1>📦 Archiv</h1><button class="icon-btn" id="archClose" aria-label="Zavřít">✕</button></div>
+  <div class="ahint">Věci, které kupujete jen občas. Klepni na „Do nákupu“ a položka se vrátí do seznamu i s fotkou.</div>
+  <input class="field" id="archSearch" placeholder="Hledat v archivu…" autocomplete="off">
+  <div id="archList"></div>
+</section>
+
 <div id="viewer" class="hidden">
   <div class="vtitle" id="vTitle"></div>
   <div class="vimg"><img id="vImg" alt=""><span id="vLoading" style="color:#aaa">Načítám fotku…</span></div>
@@ -389,7 +423,7 @@ function makeEl(it) {
   li.innerHTML = `<span class="check"></span><span class="text"></span><button class="pic empty" aria-label="Fotka"></button><button class="del" aria-label="Smazat">×</button>`;
   li.onclick = e => { if (!e.target.closest(".del, .pic")) toggle(li.dataset.id); };
   li.querySelector(".pic").onclick = () => photoTap(li.dataset.id);
-  li.querySelector(".del").onclick = () => removeItem(li.dataset.id);
+  li.querySelector(".del").onclick = () => openItemSheet(li.dataset.id);
   li.dataset.id = it.id;
   return li;
 }
@@ -399,8 +433,9 @@ function render() {
   const before = new Map();
   els.forEach((el, id) => before.set(id, el.getBoundingClientRect().top));
 
-  const open = items.filter(i => !i.done).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  const done = items.filter(i => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  const vis = items.filter(i => !i.archived);
+  const open = vis.filter(i => !i.done).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  const done = vis.filter(i => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
 
   const seen = new Set();
   const place = (arr, ul) => arr.forEach(it => {
@@ -425,7 +460,8 @@ function render() {
   $("count").textContent = open.length ? ` · ${open.length}` : "";
   $("doneCount").textContent = `Odškrtnuto (${done.length})`;
   show($("divider"), done.length > 0);
-  show($("empty"), items.length === 0);
+  show($("empty"), vis.length === 0);
+  if (!$("archive").classList.contains("hidden")) renderArchive();
 
   els.forEach((el, id) => {
     const old = before.get(id);
@@ -490,6 +526,11 @@ $("addForm").onsubmit = async e => {
   if (!text || !listId) return;
   $("addInput").value = "";
   const existing = items.find(i => norm(i.text) === norm(text));
+  if (existing?.archived) {
+    restoreItem(existing.id);
+    toast(`„${existing.text}“ vráceno z archivu${existing.thumb ? " i s fotkou 📷" : ""}.`);
+    return;
+  }
   if (existing) {
     if (existing.done) {
       // už tam byla odškrtnutá → vrátí se nahoru
@@ -641,6 +682,84 @@ $("testNotif").onclick = async () => {
   } catch { toast("Nepodařilo se odeslat (jsi online?)."); }
 };
 
+/* ---------- Archiv ---------- */
+let sheetFor = null;
+function openItemSheet(id) {
+  const it = items.find(i => i.id === id); if (!it) return;
+  sheetFor = id;
+  $("isTitle").textContent = it.text;
+  show($("sheetBg")); show($("itemSheet"));
+}
+function closeItemSheet() { sheetFor = null; show($("itemSheet"), false); show($("sheetBg"), false); }
+$("isCancel").onclick = closeItemSheet;
+$("isDelete").onclick = () => {
+  const id = sheetFor; closeItemSheet();
+  if (id) removeItem(id);
+};
+$("isArchive").onclick = () => {
+  const id = sheetFor; closeItemSheet();
+  const it = items.find(i => i.id === id); if (!it) return;
+  if (!it.done) queueBought(it.text);            // koupeno → druhému přijde notifikace
+  updateDoc(doc(itemsCol(), id), { archived: true, archivedAt: Date.now(), done: false, doneAt: null });
+  toast(`„${it.text}“ uloženo do archivu 📦`);
+};
+
+function restoreItem(id) {
+  const it = items.find(i => i.id === id); if (!it) return;
+  queueNotify(it.text);
+  updateDoc(doc(itemsCol(), id), { archived: false, archivedAt: null, done: false, doneAt: null, addedAt: Date.now() });
+}
+
+function renderArchive() {
+  const q = norm($("archSearch").value || "");
+  const arr = items.filter(i => i.archived && (!q || norm(i.text).includes(q)))
+    .sort((a, b) => a.text.localeCompare(b.text, "cs"));
+  const box = $("archList");
+  box.innerHTML = "";
+  if (!arr.length) {
+    box.innerHTML = `<div class="empty"><div>📦</div>${q ? "Nic nenalezeno." : "Archiv je prázdný.<br>Položku sem uložíš přes × → Uložit do archivu."}</div>`;
+    return;
+  }
+  for (const it of arr) {
+    const row = document.createElement("div");
+    row.className = "arow";
+    row.innerHTML = `<button class="athumb"></button><span class="atext"></span><button class="aback">↩ Do nákupu</button><button class="adel" aria-label="Smazat">🗑</button>`;
+    row.querySelector(".atext").textContent = it.text;
+    const th = row.querySelector(".athumb");
+    if (it.thumb) { th.innerHTML = "<img alt=''>"; th.querySelector("img").src = it.thumb; th.onclick = () => openViewer(it); }
+    else { th.innerHTML = PHOTO_ICON; th.onclick = () => pickPhoto(it.id); }
+    row.querySelector(".aback").onclick = () => {
+      restoreItem(it.id);
+      toast(`„${it.text}“ je zpátky v nákupu 🛒`);
+    };
+    row.querySelector(".adel").onclick = () => {
+      if (confirm(`Smazat „${it.text}“ z archivu natrvalo?`)) removeItem(it.id);
+    };
+    box.appendChild(row);
+  }
+}
+function openArchive() {
+  closeSheet();
+  $("archSearch").value = "";
+  renderArchive();
+  show($("archive"));
+  history.pushState({ archive: 1 }, "");
+}
+function closeArchive(fromBack) {
+  if ($("archive").classList.contains("hidden")) return;
+  show($("archive"), false);
+  if (!fromBack && history.state?.archive) history.back();
+}
+$("archiveBtn").onclick = openArchive;
+$("archClose").onclick = () => closeArchive();
+$("archSearch").oninput = renderArchive;
+addEventListener("popstate", () => {
+  // Zpět: nejdřív zavře fotku, pak archiv
+  if (!$("viewer").classList.contains("hidden")) return;
+  if (history.state?.archive) return;          // vrátili jsme se z fotky zpět do archivu
+  closeArchive(true);
+});
+
 function toggle(id) {
   const it = items.find(i => i.id === id); if (!it) return;
   if (navigator.vibrate) navigator.vibrate(10);
@@ -762,7 +881,7 @@ async function autoCleanup() {
   if (cleanedFor === listId) return;          // jednou za otevření appky
   cleanedFor = listId;
   const limit = Date.now() - KEEP_DAYS * 864e5;
-  const old = items.filter(i => i.done && i.doneAt && i.doneAt < limit);
+  const old = items.filter(i => i.done && !i.archived && i.doneAt && i.doneAt < limit);
   if (!old.length) return;
   try {
     for (let k = 0; k < old.length; k += 200) {  // limit dávky Firestore
@@ -779,7 +898,7 @@ async function autoCleanup() {
 
 async function clearDone() {
   closeSheet();
-  const done = items.filter(i => i.done);
+  const done = items.filter(i => i.done && !i.archived);
   if (!done.length) { toast("Nic odškrtnutého není."); return; }
   if (!confirm(`Smazat ${done.length} odškrtnutých položek?`)) return;
   const b = writeBatch(db);
@@ -793,7 +912,7 @@ $("clearDone2").onclick = clearDone;
 const openSheet = () => { show($("sheetBg")); show($("sheet")); };
 const closeSheet = () => { show($("sheetBg"), false); show($("sheet"), false); };
 $("menuBtn").onclick = openSheet;
-$("sheetBg").onclick = () => { closeSheet(); closeNotif(); };
+$("sheetBg").onclick = () => { closeSheet(); closeNotif(); closeItemSheet(); };
 
 $("inviteBtn").onclick = async () => {
   closeSheet();
