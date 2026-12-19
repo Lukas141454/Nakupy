@@ -77,6 +77,21 @@
   li.item .text { flex: 1; padding: 12px 0; word-break: break-word; }
   li.item .del { flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--muted);
     font-size: 22px; border-radius: 10px; opacity: .55; }
+  li.item .pic { flex: none; width: 44px; height: 44px; border: 0; border-radius: 10px; padding: 0;
+    background: none; color: var(--muted); display: grid; place-items: center; overflow: hidden; }
+  li.item .pic img { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; display: block; }
+  li.item .pic.empty { opacity: .45; }
+  li.item.done .pic.empty { display: none; }
+  #viewer { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.92); display: flex;
+    flex-direction: column; padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 16px); }
+  #viewer .vtitle { color: #fff; font-size: 18px; font-weight: 600; padding: 6px 8px 12px; }
+  #viewer .vimg { flex: 1; display: grid; place-items: center; min-height: 0; }
+  #viewer .vimg img { max-width: 100%; max-height: 100%; border-radius: 12px; }
+  #viewer .vbtns { display: flex; gap: 8px; padding-top: 14px; }
+  #viewer .vbtns button { flex: 1; padding: 14px 8px; border-radius: 14px; border: 0; font-weight: 600;
+    background: #2a302d; color: #fff; }
+  #viewer .vbtns button.danger { color: #f87171; }
+  #viewer .vbtns button.primary { background: var(--accent); }
   li.item.done { background: transparent; box-shadow: none; opacity: .55; }
   li.item.done .text { text-decoration: line-through; color: var(--muted); }
   li.item.done .check { background: var(--muted); border-color: var(--muted); }
@@ -187,6 +202,7 @@
   <button id="inviteBtn">📨 Pozvat do seznamu (poslat odkaz)</button>
   <button id="notifBtn">🔔 Notifikace</button>
   <button id="clearDone2">🧹 Smazat odškrtnuté položky</button>
+  <div class="who" style="padding-top:0">Odškrtnuté položky starší než 30 dní se mažou samy.</div>
   <button id="logoutBtn" class="danger">Odhlásit se</button>
 </div>
 <div id="notif" class="hidden">
@@ -211,9 +227,20 @@
         <button class="btn-sm" id="testNotif" type="button">Poslat zkušební notifikaci</button></li>
     </ol>
   </div>
+  <div class="steps" id="members" style="margin-top:14px"></div>
   <p class="hint">Název kanálu je tajný – kdo by ho znal, viděl by vaše notifikace. Nikomu ho neposílej.</p>
   <button class="btn" id="notifClose" type="button" style="margin-top:8px">Hotovo</button>
 </div>
+<div id="viewer" class="hidden">
+  <div class="vtitle" id="vTitle"></div>
+  <div class="vimg"><img id="vImg" alt=""><span id="vLoading" style="color:#aaa">Načítám fotku…</span></div>
+  <div class="vbtns">
+    <button id="vChange" type="button">🖼 Změnit</button>
+    <button id="vRemove" type="button" class="danger">Odebrat</button>
+    <button id="vClose" type="button" class="primary">Zavřít</button>
+  </div>
+</div>
+<input type="file" id="photoInput" accept="image/*" hidden>
 <div id="toast"></div>
 
 <script type="module">
@@ -339,12 +366,17 @@ async function setupList(user) {
     await setDoc(uref, { listId }, { merge: true });
   }
 
-  unsubList = onSnapshot(doc(db, "lists", listId), s => { listData = s.data() || {}; },
+  unsubList = onSnapshot(doc(db, "lists", listId), s => {
+    listData = s.data() || {};
+    if (!$("notif").classList.contains("hidden")) renderMembers();
+  },
     err => console.error(err));
 
   unsub = onSnapshot(collection(db, "lists", listId, "items"), snap => {
     items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     render();
+    // jen ze serveru (ne z offline cache), ať se nemaže podle starých dat
+    if (!snap.metadata.fromCache) autoCleanup();
   }, err => { console.error(err); toast("Chyba synchronizace: " + err.code); });
 }
 
@@ -354,8 +386,9 @@ const els = new Map();
 function makeEl(it) {
   const li = document.createElement("li");
   li.className = "item";
-  li.innerHTML = `<span class="check"></span><span class="text"></span><button class="del" aria-label="Smazat">×</button>`;
-  li.onclick = e => { if (!e.target.closest(".del")) toggle(li.dataset.id); };
+  li.innerHTML = `<span class="check"></span><span class="text"></span><button class="pic empty" aria-label="Fotka"></button><button class="del" aria-label="Smazat">×</button>`;
+  li.onclick = e => { if (!e.target.closest(".del, .pic")) toggle(li.dataset.id); };
+  li.querySelector(".pic").onclick = () => photoTap(li.dataset.id);
   li.querySelector(".del").onclick = () => removeItem(li.dataset.id);
   li.dataset.id = it.id;
   return li;
@@ -374,6 +407,13 @@ function render() {
     let el = els.get(it.id);
     if (!el) { el = makeEl(it); els.set(it.id, el); }
     el.querySelector(".text").textContent = it.text;
+    const pic = el.querySelector(".pic");
+    if (pic.dataset.thumb !== (it.thumb || "")) {
+      pic.dataset.thumb = it.thumb || "";
+      pic.classList.toggle("empty", !it.thumb);
+      pic.innerHTML = it.thumb ? `<img alt="">` : PHOTO_ICON;
+      if (it.thumb) pic.querySelector("img").src = it.thumb;
+    }
     el.classList.toggle("done", !!it.done);
     ul.appendChild(el);
     seen.add(it.id);
@@ -399,7 +439,9 @@ function render() {
 
 /* ---------- Akce ---------- */
 const itemsCol = () => collection(db, "lists", listId, "items");
-const norm = s => s.trim().toLocaleLowerCase("cs");
+// Porovnání bez ohledu na diakritiku, velikost písmen a mezery: "Mléko" = "mleko" = " MLEKO "
+const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .toLocaleLowerCase("cs").replace(/\s+/g, " ").trim();
 
 /* ---------- Namluvení položky ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -452,11 +494,12 @@ $("addForm").onsubmit = async e => {
     if (existing.done) {
       // už tam byla odškrtnutá → vrátí se nahoru
       queueNotify(existing.text);
+      toast(`„${existing.text}“ už tu bylo odškrtnuté – vráceno nahoru.`);
       await updateDoc(doc(itemsCol(), existing.id), { done: false, doneAt: null, addedAt: Date.now() });
     } else {
       const el = els.get(existing.id);
       if (el) { el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 900); }
-      toast("Tohle už v seznamu je.");
+      toast(`„${existing.text}“ už v seznamu je.`);
     }
     return;
   }
@@ -541,7 +584,24 @@ async function saveCfg(patch) {
   return cfg;
 }
 
+function renderMembers() {
+  const members = listData.members || [];
+  const topics = listData.topics || {};
+  const rows = members.map(uid => {
+    const c = topics[uid] || {};
+    const me = uid === myUid();
+    const name = c.name || (me ? defaultName() : "člen bez jména");
+    const state = c.enabled && c.topic ? "🔔 notifikace zapnuté" : "🔕 notifikace vypnuté";
+    return `<div style="margin:4px 0"><b>${name.replace(/</g,"&lt;")}</b>${me ? " (ty)" : ""} – ${state}</div>`;
+  }).join("");
+  const warn = members.length < 2
+    ? `<div style="margin-top:8px;color:var(--danger)">V seznamu jsi zatím sám. Pošli manželce odkaz přes ⋯ → Pozvat do seznamu.</div>` : "";
+  $("members").innerHTML = `<div style="color:var(--muted);margin-bottom:6px">Členové seznamu (${members.length})</div>${rows}${warn}
+    <div class="hint" style="margin-top:8px">Notifikaci o tvé změně dostanou jen ostatní členové se zapnutými notifikacemi.</div>`;
+}
+
 function fillNotif() {
+  renderMembers();
   const c = myCfg();
   $("myName").value = c.name || defaultName();
   $("notifOn").checked = !!c.enabled;
@@ -592,7 +652,130 @@ function toggle(id) {
     : { done: true, doneAt: now });
 }
 
-function removeItem(id) { deleteDoc(doc(itemsCol(), id)); }
+function removeItem(id) {
+  const it = items.find(i => i.id === id);
+  deleteDoc(doc(itemsCol(), id));
+  if (it?.thumb) deleteDoc(doc(photosCol(), id)).catch(() => {});
+}
+
+/* ---------- Fotky k položkám ----------
+   Firebase Storage chce placený tarif, proto se fotka zmenší a uloží přímo do databáze:
+   malý náhled v položce, větší fotka zvlášť v kolekci "photos" (načte se až po otevření). */
+const PHOTO_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>`;
+const photosCol = () => collection(db, "lists", listId, "photos");
+let photoFor = null, viewerFor = null;
+
+function photoTap(id) {
+  const it = items.find(i => i.id === id); if (!it) return;
+  if (it.thumb) openViewer(it);
+  else pickPhoto(id);
+}
+function pickPhoto(id) {
+  photoFor = id;
+  $("photoInput").value = "";
+  $("photoInput").click();
+}
+
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("Obrázek nejde načíst")); };
+    img.src = url;
+  });
+}
+function shrink(img, maxSide, quality, maxBytes) {
+  let side = maxSide, q = quality, out;
+  for (let tries = 0; tries < 8; tries++) {
+    const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    out = c.toDataURL("image/jpeg", q);
+    if (out.length <= maxBytes) return out;
+    if (q > 0.5) q -= 0.1; else side = Math.round(side * 0.8);
+  }
+  return out;
+}
+
+$("photoInput").onchange = async () => {
+  const file = $("photoInput").files[0], id = photoFor;
+  photoFor = null;
+  if (!file || !id) return;
+  try {
+    toast("Ukládám fotku…");
+    const img = await loadImage(file);
+    const full = shrink(img, 1280, 0.75, 700000);   // Firestore dokument max ~1 MB
+    const thumb = shrink(img, 120, 0.6, 12000);
+    await setDoc(doc(photosCol(), id), { data: full, at: Date.now() });
+    await updateDoc(doc(itemsCol(), id), { thumb });
+    toast("Fotka uložena 📷");
+    if (viewerFor === id) openViewer(items.find(i => i.id === id) || { id, text: "" }, full);
+  } catch (err) {
+    console.error(err);
+    toast(err.code === "permission-denied"
+      ? "Chybí pravidla pro fotky ve Firebase (viz návod)."
+      : "Fotku se nepodařilo uložit.");
+  }
+};
+
+async function openViewer(it, preset) {
+  viewerFor = it.id;
+  $("vTitle").textContent = it.text;
+  $("vImg").removeAttribute("src");
+  show($("vImg"), false); show($("vLoading"));
+  show($("viewer"));
+  history.pushState({ viewer: 1 }, "");
+  try {
+    let data = preset;
+    if (!data) {
+      const snap = await getDoc(doc(photosCol(), it.id));
+      data = snap.exists() ? snap.data().data : it.thumb;
+    }
+    if (viewerFor !== it.id) return;
+    $("vImg").src = data;
+    show($("vLoading"), false); show($("vImg"));
+  } catch (err) { console.error(err); $("vLoading").textContent = "Fotku se nepodařilo načíst."; }
+}
+function closeViewer(fromBack) {
+  if ($("viewer").classList.contains("hidden")) return;
+  viewerFor = null;
+  show($("viewer"), false);
+  if (!fromBack && history.state?.viewer) history.back();
+}
+$("vClose").onclick = () => closeViewer();
+addEventListener("popstate", () => closeViewer(true));   // tlačítko Zpět na Androidu
+$("vChange").onclick = () => pickPhoto(viewerFor);
+$("vRemove").onclick = async () => {
+  const id = viewerFor; if (!id) return;
+  if (!confirm("Odebrat fotku od této položky?")) return;
+  closeViewer();
+  await updateDoc(doc(itemsCol(), id), { thumb: null });
+  deleteDoc(doc(photosCol(), id)).catch(() => {});
+};
+
+/* ---------- Automatický úklid: odškrtnuté starší než 30 dní ---------- */
+const KEEP_DAYS = 30;
+let cleanedFor = null;
+async function autoCleanup() {
+  if (cleanedFor === listId) return;          // jednou za otevření appky
+  cleanedFor = listId;
+  const limit = Date.now() - KEEP_DAYS * 864e5;
+  const old = items.filter(i => i.done && i.doneAt && i.doneAt < limit);
+  if (!old.length) return;
+  try {
+    for (let k = 0; k < old.length; k += 200) {  // limit dávky Firestore
+      const b = writeBatch(db);
+      old.slice(k, k + 200).forEach(i => {
+        b.delete(doc(itemsCol(), i.id));
+        if (i.thumb) b.delete(doc(photosCol(), i.id));
+      });
+      await b.commit();
+    }
+    toast(`Uklizeno ${old.length} starých odškrtnutých položek.`);
+  } catch (err) { console.error(err); cleanedFor = null; }
+}
 
 async function clearDone() {
   closeSheet();
@@ -600,7 +783,7 @@ async function clearDone() {
   if (!done.length) { toast("Nic odškrtnutého není."); return; }
   if (!confirm(`Smazat ${done.length} odškrtnutých položek?`)) return;
   const b = writeBatch(db);
-  done.forEach(i => b.delete(doc(itemsCol(), i.id)));
+  done.forEach(i => { b.delete(doc(itemsCol(), i.id)); if (i.thumb) b.delete(doc(photosCol(), i.id)); });
   await b.commit();
 }
 $("clearDone").onclick = clearDone;
