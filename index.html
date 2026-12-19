@@ -159,6 +159,7 @@
     padding: 3px 8px; border-radius: 6px; word-break: break-all; }
   .hint { font-size: 13px; color: var(--muted); margin-top: 12px; }
 
+  .ver { text-align: center; color: var(--muted); font-size: 12px; opacity: .6; margin-top: 28px; }
   #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%);
     background: #1f2522; color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 15px; z-index: 30;
     opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; text-align: center; }
@@ -209,6 +210,7 @@
       <button id="clearDone">Smazat odškrtnuté</button>
     </div>
     <ul id="doneList"></ul>
+    <div class="ver" id="verFoot"></div>
     <div class="empty hidden" id="empty"><div>🛒</div>Seznam je prázdný.<br>Přidej první položku nahoře.</div>
   </main>
 </section>
@@ -223,6 +225,7 @@
   <button id="clearDone2">🧹 Smazat odškrtnuté položky</button>
   <div class="who" style="padding-top:0">Odškrtnuté položky starší než 30 dní se mažou samy.</div>
   <button id="logoutBtn" class="danger">Odhlásit se</button>
+  <div class="ver" id="verMenu" style="margin-top:8px"></div>
 </div>
 <div id="notif" class="hidden">
   <div class="grab" style="width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px"></div>
@@ -280,6 +283,12 @@
 <script type="module">
 // Konfigurace Firebase je v samostatném souboru config.js
 import { firebaseConfig } from "./config.js";
+
+// Při každé úpravě zvyš verzi (a stejné číslo dej do sw.js)
+const APP_VERSION = "1.10";
+const APP_DATE = "19. 12. 2026";
+for (const id of ["verFoot", "verMenu"])
+  document.getElementById(id).textContent = `Nákupy · verze ${APP_VERSION} · ${APP_DATE}`;
 
 const V = "10.12.2";
 const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);

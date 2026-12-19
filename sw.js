@@ -1,10 +1,10 @@
 // Vlastní soubory se berou vždy nejdřív ze sítě (aktualizace se projeví hned),
 // offline z cache. Číslo verze stačí zvýšit jen výjimečně.
-const CACHE = "nakupy-v10";
+const CACHE = "nakupy-1.10";
 const SHELL = ["./", "index.html", "config.js", "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))));
   self.skipWaiting();
 });
 
@@ -22,7 +22,7 @@ self.addEventListener("fetch", e => {
   // Vlastní soubory: síť → při výpadku cache
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(req).then(res => {
+      fetch(req, { cache: "no-cache" }).then(res => {   // vždy ověřit novou verzi na GitHubu
         if (res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then(c => c.put(req.mode === "navigate" ? "index.html" : req, copy));
