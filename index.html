@@ -280,10 +280,12 @@
 
 <script type="module">
 // Konfigurace Firebase je v samostatném souboru config.js
-import { firebaseConfig } from "./config.js";
+import * as CFG from "./config.js";
+const firebaseConfig = CFG.firebaseConfig;
+const NTFY_RELAY = (CFG.ntfyRelay || "").trim();   // adresa prostředníka na Cloudflare
 
 // Při každé úpravě zvyš verzi (a stejné číslo dej do sw.js)
-const APP_VERSION = "1.13";
+const APP_VERSION = "1.14";
 const APP_DATE = "24. 12. 2026";
 for (const id of ["verFoot", "verMenu"])
   document.getElementById(id).textContent = `Nákupy · verze ${APP_VERSION} · ${APP_DATE}`;
@@ -567,6 +569,19 @@ let lastNtfyError = "";
 async function ntfySend(topic, title, message, tag = "shopping_cart") {
   if (!topic) throw new Error("chybí kanál");
   const errs = [];
+  const payload = { topic, title, message, tags: [tag], click: APP_URL, icon: APP_URL + "icon-192.png" };
+  // 0) Přes prostředníka na Cloudflare (hlavní cesta)
+  if (NTFY_RELAY) {
+    try {
+      const r = await fetch(NTFY_RELAY, {
+        method: "POST", keepalive: true, cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (r.ok) return r;
+      errs.push("RELAY: HTTP " + r.status + " " + (await r.text().catch(() => "")).slice(0, 120));
+    } catch (e) { errs.push("RELAY: " + (e.message || e)); }
+  } else errs.push("RELAY: není nastaven");
   // 1) JSON na kořen ntfy.sh
   try {
     const r = await fetch("https://ntfy.sh/", {
