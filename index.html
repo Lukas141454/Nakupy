@@ -285,7 +285,7 @@ const firebaseConfig = CFG.firebaseConfig;
 const NTFY_RELAY = (CFG.ntfyRelay || "").trim();   // adresa prostředníka na Cloudflare
 
 // Při každé úpravě zvyš verzi (a stejné číslo dej do sw.js)
-const APP_VERSION = "1.14";
+const APP_VERSION = "1.15";
 const APP_DATE = "24. 12. 2026";
 for (const id of ["verFoot", "verMenu"])
   document.getElementById(id).textContent = `Nákupy · verze ${APP_VERSION} · ${APP_DATE}`;
@@ -727,16 +727,38 @@ $("copyTopic").onclick = async () => {
   toast("Název kanálu zkopírován.");
 };
 
+// Diagnostika: vyzkouší každou cestu zvlášť a vypíše výsledek
 $("testNotif").onclick = async () => {
-  try {
-    const r = await ntfySend(myCfg().topic, "Nákupy", "Zkouška – notifikace fungují ✅");
-    show($("ntfyErr"), false);
-    toast(r.blind ? "Odesláno záložním způsobem – mělo by to cinknout." : "Odesláno – mělo by to cinknout.");
-  } catch (e) {
-    $("ntfyErr").textContent = "Chyba: " + (e.message || e);
-    show($("ntfyErr"));
-    toast("Nepodařilo se odeslat – detail je pod tlačítkem.");
-  }
+  const topic = myCfg().topic;
+  const box = $("ntfyErr");
+  box.style.color = "var(--text)";
+  box.textContent = "Zkouším…";
+  show(box);
+  const lines = [`Verze ${APP_VERSION} · kanál ${topic || "CHYBÍ"}`,
+    `Prostředník: ${NTFY_RELAY || "NENÍ NASTAVEN v config.js"}`];
+  const t0 = new Date().toLocaleTimeString("cs");
+  const body = (n) => ({ topic, title: "Nákupy test " + n, message: `Zkouška cesty ${n} (${t0}) ✅`,
+    tags: ["white_check_mark"], click: APP_URL });
+  const attempt = async (name, fn) => {
+    try {
+      const r = await fn();
+      let txt = ""; try { txt = (await r.text()).slice(0, 80); } catch {}
+      lines.push(`${name}: ${r.ok ? "✅ OK" : "❌ HTTP " + r.status} ${r.ok ? "" : txt}`);
+      return r.ok;
+    } catch (e) { lines.push(`${name}: ❌ ${e.message || e}`); return false; }
+  };
+  let ok = false;
+  if (NTFY_RELAY) ok = await attempt("1 Prostředník", () => fetch(NTFY_RELAY, {
+    method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body(1)) })) || ok;
+  ok = await attempt("2 Přímo JSON", () => fetch("https://ntfy.sh/", {
+    method: "POST", cache: "no-store", body: JSON.stringify(body(2)) })) || ok;
+  ok = await attempt("3 Přímo text", () => fetch(`https://ntfy.sh/${encodeURIComponent(topic)}?title=${encodeURIComponent("Nákupy test 3")}`, {
+    method: "POST", cache: "no-store", body: `Zkouška cesty 3 (${t0}) ✅` })) || ok;
+  if (NTFY_RELAY) await attempt("4 Prostředník GET", () => fetch(NTFY_RELAY, { cache: "no-store" }));
+  box.style.whiteSpace = "pre-line";
+  box.textContent = lines.join("\n");
+  toast(ok ? "Aspoň jedna cesta prošla – mělo by to cinknout." : "Žádná cesta neprošla – pošli screenshot.");
 };
 
 /* ---------- Archiv ---------- */
