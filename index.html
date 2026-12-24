@@ -251,7 +251,8 @@
         <div style="margin-top:8px">Kanál: <span class="topic" id="topicName"></span></div>
         <div class="hint" style="margin-top:6px">Kdyby tlačítko nefungovalo: v ntfy dej <b>+</b> a vlož název kanálu. V nastavení odběru si můžeš dát zobrazovaný název „Nákupy“.</div></li>
       <li>Vyzkoušej to:<br>
-        <button class="btn-sm" id="testNotif" type="button">Poslat zkušební notifikaci</button></li>
+        <button class="btn-sm" id="testNotif" type="button">Poslat zkušební notifikaci</button>
+        <div class="hint hidden" id="ntfyErr" style="color:var(--danger);word-break:break-word"></div></li>
     </ol>
   </div>
   <div class="steps" id="members" style="margin-top:14px"></div>
@@ -282,8 +283,8 @@
 import { firebaseConfig } from "./config.js";
 
 // Při každé úpravě zvyš verzi (a stejné číslo dej do sw.js)
-const APP_VERSION = "1.11";
-const APP_DATE = "19. 12. 2026";
+const APP_VERSION = "1.12";
+const APP_DATE = "24. 12. 2026";
 for (const id of ["verFoot", "verMenu"])
   document.getElementById(id).textContent = `Nákupy · verze ${APP_VERSION} · ${APP_DATE}`;
 
@@ -562,13 +563,32 @@ const myUid = () => auth.currentUser?.uid;
 const myCfg = () => (listData.topics || {})[myUid()] || {};
 const defaultName = () => (auth.currentUser?.email || "").split("@")[0];
 
-function ntfySend(topic, title, message, tag = "shopping_cart") {
-  // JSON na kořen ntfy.sh – kvůli diakritice (hlavičky by ji rozbily)
-  return fetch("https://ntfy.sh/", {
-    method: "POST", keepalive: true,
-    body: JSON.stringify({ topic, title, message, tags: [tag],
-      click: APP_URL, icon: APP_URL + "icon-192.png" })
-  });
+let lastNtfyError = "";
+async function ntfySend(topic, title, message, tag = "shopping_cart") {
+  if (!topic) throw new Error("chybí kanál");
+  const errs = [];
+  // 1) JSON na kořen ntfy.sh
+  try {
+    const r = await fetch("https://ntfy.sh/", {
+      method: "POST", keepalive: true, cache: "no-store",
+      body: JSON.stringify({ topic, title, message, tags: [tag],
+        click: APP_URL, icon: APP_URL + "icon-192.png" })
+    });
+    if (r.ok) return r;
+    errs.push("JSON: HTTP " + r.status + " " + (await r.text().catch(() => "")).slice(0, 120));
+  } catch (e) { errs.push("JSON: " + (e.message || e)); }
+  // 2) Záloha: text na adresu kanálu, nadpis v parametrech URL (diakritika projde)
+  try {
+    const q = new URLSearchParams({ title, tags: tag, click: APP_URL });
+    const r = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}?${q}`, {
+      method: "POST", cache: "no-store", body: message
+    });
+    if (r.ok) return r;
+    errs.push("TEXT: HTTP " + r.status + " " + (await r.text().catch(() => "")).slice(0, 120));
+  } catch (e) { errs.push("TEXT: " + (e.message || e)); }
+  lastNtfyError = errs.join(" | ");
+  console.error("ntfy:", lastNtfyError);
+  throw new Error(lastNtfyError);
 }
 
 // Sbírání změn → jedna souhrnná notifikace
@@ -686,7 +706,11 @@ $("testNotif").onclick = async () => {
   try {
     await ntfySend(myCfg().topic, "Nákupy", "Zkouška – notifikace fungují ✅");
     toast("Odesláno – mělo by to cinknout.");
-  } catch { toast("Nepodařilo se odeslat (jsi online?)."); }
+  } catch (e) {
+    $("ntfyErr").textContent = "Chyba: " + (e.message || e);
+    show($("ntfyErr"));
+    toast("Nepodařilo se odeslat – detail je pod tlačítkem.");
+  }
 };
 
 /* ---------- Archiv ---------- */

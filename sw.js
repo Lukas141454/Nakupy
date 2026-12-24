@@ -1,6 +1,6 @@
 // Vlastní soubory se berou vždy nejdřív ze sítě (aktualizace se projeví hned),
 // offline z cache. Číslo verze stačí zvýšit jen výjimečně.
-const CACHE = "nakupy-1.11";
+const CACHE = "nakupy-1.12";
 const SHELL = ["./", "index.html", "config.js", "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
