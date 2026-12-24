@@ -7,3 +7,4 @@ export const firebaseConfig = {
   appId: "1:649878786826:web:432336ab99c51d6f58a0f3",
   measurementId: "G-SJY5S2D0K5"
 };
+export const ntfyRelay = "https://nakupy-notify.vintagegambler321.workers.dev";
