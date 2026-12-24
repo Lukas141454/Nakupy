@@ -283,7 +283,7 @@
 import { firebaseConfig } from "./config.js";
 
 // Při každé úpravě zvyš verzi (a stejné číslo dej do sw.js)
-const APP_VERSION = "1.12";
+const APP_VERSION = "1.13";
 const APP_DATE = "24. 12. 2026";
 for (const id of ["verFoot", "verMenu"])
   document.getElementById(id).textContent = `Nákupy · verze ${APP_VERSION} · ${APP_DATE}`;
@@ -586,6 +586,16 @@ async function ntfySend(topic, title, message, tag = "shopping_cart") {
     if (r.ok) return r;
     errs.push("TEXT: HTTP " + r.status + " " + (await r.text().catch(() => "")).slice(0, 120));
   } catch (e) { errs.push("TEXT: " + (e.message || e)); }
+  // 3) Záloha bez kontroly odpovědi (no-cors) – prohlížeč ji nezablokuje,
+  //    jen se nedozvíme, jestli ntfy zprávu přijal
+  try {
+    const q = new URLSearchParams({ title, tags: tag, click: APP_URL });
+    await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}?${q}`, {
+      method: "POST", mode: "no-cors", cache: "no-store", keepalive: true, body: message
+    });
+    console.warn("ntfy: odesláno naslepo (no-cors)", errs);
+    return { ok: true, blind: true };
+  } catch (e) { errs.push("NO-CORS: " + (e.message || e)); }
   lastNtfyError = errs.join(" | ");
   console.error("ntfy:", lastNtfyError);
   throw new Error(lastNtfyError);
@@ -704,8 +714,9 @@ $("copyTopic").onclick = async () => {
 
 $("testNotif").onclick = async () => {
   try {
-    await ntfySend(myCfg().topic, "Nákupy", "Zkouška – notifikace fungují ✅");
-    toast("Odesláno – mělo by to cinknout.");
+    const r = await ntfySend(myCfg().topic, "Nákupy", "Zkouška – notifikace fungují ✅");
+    show($("ntfyErr"), false);
+    toast(r.blind ? "Odesláno záložním způsobem – mělo by to cinknout." : "Odesláno – mělo by to cinknout.");
   } catch (e) {
     $("ntfyErr").textContent = "Chyba: " + (e.message || e);
     show($("ntfyErr"));
